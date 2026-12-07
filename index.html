@@ -296,7 +296,7 @@ async function api(action, body) {
 function applyT() {
   document.documentElement.setAttribute('data-t', S.t);
   document.querySelector('meta[name=theme-color]').content = S.t === 'factory' ? '#B45309' : '#0E7490';
-  $('#hd-name').textContent = TN[S.t] + ' treasury';
+  $('#hd-name').textContent = TN[S.t];
   $('#hd-role').textContent = owner() ? 'Owner' : 'View only';
   document.querySelectorAll('#tsw button').forEach(b => b.classList.toggle('on', b.dataset.t === S.t));
   $('#nav-new').classList.toggle('hide', !owner());
@@ -373,7 +373,7 @@ function switchT(t) {
   if (t === S.t) return;
   if (S.view === 'new' && S.newKind && !confirm('Discard the entry you started?')) return;
   S.t = t; LS.set('tr2_t', t); S.newKind = null; S.prefill = null; S.photo = null;
-  applyT(); render(); toast('Now working on the ' + TN[t] + ' treasury');
+  applyT(); render(); toast('Now working on ' + TN[t]);
   refresh();
 }
 
@@ -521,7 +521,7 @@ const kv = pairs => `<dl class="kv">${pairs.filter(p => p[1] !== '' && p[1] != n
 function openT(row) {
   const r = D().treasury.find(x => x.r === row); if (!r) return;
   const isIn = r.inA > 0;
-  modal(mh(esc(r.no) + ' · ' + esc(r.type)) + `<div class="where"><span>${TN[S.t]} treasury</span><small>row ${r.r}</small></div>` + kv([
+  modal(mh(esc(r.no) + ' · ' + esc(r.type)) + `<div class="where"><span>${TN[S.t]}</span><small>row ${r.r}</small></div>` + kv([
     ['Date', dd(r.date)], ['Description', esc(r.desc)], ['Recipient', esc(r.who)],
     [isIn ? 'Amount in' : 'Amount out', `<span class="amt ${isIn ? 'in' : 'out'}">${fmt(isIn ? r.inA : r.outA)}</span>`],
     ['Balance after', money(r.bal)], ['Custody', r.cno ? `<a href="#" onclick="openC('${esc(r.cno)}');return false">${esc(r.cno)}</a>` : ''], ['Notes', esc(r.notes)]
@@ -580,7 +580,7 @@ const reasonBox = `<label>Reason for the change (goes to the Audit Log)</label><
 
 function editT(row) {
   const r = D().treasury.find(x => x.r === row), isIn = r.inA > 0;
-  modal(mh('Edit ' + esc(r.no)) + `<div class="where"><span>${TN[S.t]} treasury</span><small>${esc(r.type)}</small></div>
+  modal(mh('Edit ' + esc(r.no)) + `<div class="where"><span>${TN[S.t]}</span><small>${esc(r.type)}</small></div>
   <div class="two"><div><label>Date</label><input type="date" id="ed-date" value="${r.date}"></div><div><label>${isIn ? 'Amount in' : 'Amount out'}</label><input type="number" inputmode="decimal" step="0.01" min="0" id="ed-amount" value="${isIn ? r.inA : r.outA}"></div></div>
   <label>Description</label><input id="ed-desc" dir="auto" value="${esc(r.desc)}">
   <label>Recipient / beneficiary</label><input id="ed-who" dir="auto" value="${esc(r.who)}">
@@ -899,7 +899,7 @@ function reviewNew() {
   if (carWarn) warn += (warn ? '<br>' : '') + carWarn;
 
   S._pending = entry;
-  modal(mh('Confirm') + `<div class="where" style="font-size:16px"><span>${TN[S.t].toUpperCase()} TREASURY</span><small>${S.newKind === 'car' ? 'Car expense · ' : ''}${esc(K.label)}</small></div>` + kv([
+  modal(mh('Confirm') + `<div class="where" style="font-size:16px"><span>${TN[S.t].toUpperCase()}</span><small>${S.newKind === 'car' ? 'Car expense · ' : ''}${esc(K.label)}</small></div>` + kv([
     ['Date', dd(p.date)], ['Amount', `<b>${fmt(amount)} EGP</b>`],
     ['Custody', c ? esc(c.no + ' · ' + c.emp) : ''], ['Employee', esc(p.emp)], ['Category', esc(p.cat)],
     ['Description', esc(p.desc)], ['Recipient', esc(p.who)], ['Invoice no.', esc(p.inv)], ['PO no.', esc(po)], ['Reason', esc(p.reason)], ['Notes', esc(p.notes)],
