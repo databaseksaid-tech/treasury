@@ -553,6 +553,8 @@ function render() {
 }
 
 /* ============ CALCS ============ */
+const rIn = r => r.isIn !== undefined ? r.isIn : r.inA ? true : r.outA ? false : ['Cash Deposit', 'Other Income', 'Custody Return'].includes(r.type); // a cancelled row holds 0, so the amount alone cannot tell
+const isOpen = c => c.status !== 'Settled' && [c.amt, c.inv, c.ret, c.rem].some(v => Math.abs(v) > 0.004); // a cancelled custody has nothing on it
 function totals(d) {
   let inn = 0, out = 0, rec = 0;
   d.treasury.forEach(r => { inn += r.inA; out += r.outA; if (r.type === 'Cash Deposit' || r.type === 'Other Income') rec += r.inA; });
@@ -560,7 +562,7 @@ function totals(d) {
     bal: d.settings.opening + inn - out, inn, out, rec,
     exp: d.expenses.reduce((a, r) => a + r.amt, 0),
     openC: d.custody.reduce((a, c) => a + c.rem, 0),
-    unsettled: d.custody.filter(c => c.no && c.status !== 'Settled').length
+    unsettled: d.custody.filter(c => c.no && isOpen(c)).length
   };
 }
 const statusChip = s => `<span class="chip ${s === 'Settled' ? 'ok' : /Review/.test(s) ? 'bad' : s === 'Open' ? 'warn' : 'info'}">${esc(s || '—')}</span>`;
@@ -569,7 +571,7 @@ const balAt = (d, date) => d.settings.opening + d.treasury.filter(r => r.date &&
 
 /* ============ ROWS ============ */
 function tRow(r) {
-  const isIn = r.inA > 0;
+  const isIn = rIn(r);
   return `<div class="row" onclick="openT(${r.r})">${tIc(r)}<div class="rl"><div class="rt" dir="auto">${esc(r.desc || r.type)}</div>
   <div class="rs">${dd(r.date)} · ${esc(r.no)} · ${esc(r.type)}${r.cno ? ' · ' + esc(r.cno) : ''}${r.so ? ' · ' + esc(r.so) : ''}${r.who ? ' · <span dir="auto">' + esc(r.who) + '</span>' : ''}</div></div>
   <div class="amt ${isIn ? 'in' : 'out'}">${isIn ? '+' : '−'}${fmt(isIn ? r.inA : r.outA)}</div></div>`;
@@ -641,7 +643,7 @@ function groupWho(rows, amt) {
   return Object.values(m).sort((a, b) => b.tot - a.tot);
 }
 const collections = (d, from, to) => d.treasury.filter(r => inRange(from, to)(r) && cls(r) === 'collect');
-const openCust = d => d.custody.filter(c => c.no && c.status !== 'Settled' && Math.abs(c.rem) > 0.004).map(c => Object.assign({ age: c.date ? Math.max(0, daysBetween(c.date, today())) : 0 }, c)).sort((a, b) => b.age - a.age);
+const openCust = d => d.custody.filter(c => c.no && isOpen(c) && Math.abs(c.rem) > 0.004).map(c => Object.assign({ age: c.date ? Math.max(0, daysBetween(c.date, today())) : 0 }, c)).sort((a, b) => b.age - a.age);
 const isAdv = r => /advance/i.test(r.cat);
 const advName = r => r.who || String(r.desc).replace(/^\s*سلف[هة]\s*/, '').replace(/^عن شهر.*/, '').trim();
 const advances = (d, from, to) => groupWho(d.expenses.filter(r => isAdv(r) && inRange(from, to)(r)).map(r => Object.assign({}, r, { who: advName(r) })), r => r.amt);
@@ -1183,7 +1185,7 @@ function settleSum() {
 function allBack() { const p = S.prefill; p.ret = r2(p.rem0 - settleTotals(p).inv); render(); }
 function vSettle(el, d) {
   const p = S.prefill, cs = cars();
-  const open = d.custody.filter(c => c.no && c.status !== 'Settled').sort((a, b) => b.no.localeCompare(a.no)), c = p.cno ? custody(p.cno) : null, lock = p.lines.some(l => l.saved || l.done) || !!p.retDone, more = c ? sameEmp(c) : [];
+  const open = d.custody.filter(c => c.no && isOpen(c)).sort((a, b) => b.no.localeCompare(a.no)), c = p.cno ? custody(p.cno) : null, lock = p.lines.some(l => l.saved || l.done) || !!p.retDone, more = c ? sameEmp(c) : [];
   const line = (l, i) => l.saved || l.done ? `<div class="stl"><div class="sumline" style="margin:0"><span>${l.saved ? '✓ Saved' : 'Partly saved (' + fmt(l.done) + ')'} · <span dir="auto">${esc(l.desc)}</span></span><b>${fmt(l.amount)}</b></div></div>` : `<div class="stl">
     <div class="sumline" style="margin:0"><b>Invoice ${i + 1}</b><button type="button" class="btn sec sm" onclick="dropLine(${i})">Remove</button></div>
     <div class="two"><div><label>Amount</label><input type="number" inputmode="decimal" step="0.01" min="0" id="st-a-${i}" value="${esc(l.amount)}" placeholder="0.00" oninput="setL(${i},'amount',this.value)"></div>
@@ -1578,7 +1580,7 @@ function quick(d) {
   return `<div class="qk">${b.join('')}<button onclick="openFind()">${ic('search')}Search</button><button onclick="shareDay()">${ic('share')}Share day</button></div>`;
 }
 function custCard(d, tot) {
-  const o = d.custody.filter(c => c.no && c.status !== 'Settled'), n = new Set(o.map(c => c.emp)).size;
+  const o = d.custody.filter(c => c.no && isOpen(c)), n = new Set(o.map(c => c.emp)).size;
   return `<div class="card csum">${ic('shield')}<div><div class="mut" style="font-size:13px">With employees now</div><div class="v">${fmt(tot)} <small style="font-size:13px">EGP</small></div><div class="mut" style="font-size:12.5px">${o.length} open · ${n} ${n === 1 ? 'person' : 'people'}</div></div>${owner() ? `<div class="btns"><button class="btn sec" onclick="startNew('settle')">Settle</button><button class="btn" onclick="startNew('custodyIssue')">+ Issue custody</button></div>` : ''}</div>`;
 }
 function dressUp() { // header: mark, bell count, initial
@@ -1637,7 +1639,7 @@ const kv = pairs => `<dl class="kv">${pairs.filter(p => p[1] !== '' && p[1] != n
 
 function openT(row) {
   const r = D().treasury.find(x => x.r === row); if (!r) return;
-  const isIn = r.inA > 0;
+  const isIn = rIn(r);
   modal(mh(esc(r.no) + ' · ' + esc(r.type)) + `<div class="where"><span>${TN[S.t]}</span><small>row ${r.r}</small></div>` + kv([
     ['Date', dd(r.date)], ['Description', esc(r.desc)], ['Recipient', esc(r.who)],
     [isIn ? 'Amount in' : 'Amount out', `<span class="amt ${isIn ? 'in' : 'out'}">${fmt(isIn ? r.inA : r.outA)}</span>`],
@@ -1695,9 +1697,9 @@ function catOpts(sel) { return D().settings.cats.map(c => `<option ${c === sel ?
 function empOpts(sel) { const l = D().settings.emps.slice(); if (sel && !l.includes(sel)) l.unshift(sel); return l.map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join(''); }
 const reasonBox = `<label>Reason for the change (goes to the Audit Log)</label><textarea id="ed-reason" dir="auto" placeholder="Required"></textarea>`;
 
-const soEd = r => soOn(D()) && r.inA > 0 && ['Cash Deposit', 'Other Income'].includes(r.type);
+const soEd = r => soOn(D()) && rIn(r) && ['Cash Deposit', 'Other Income'].includes(r.type);
 function editT(row) {
-  const r = D().treasury.find(x => x.r === row), isIn = r.inA > 0;
+  const r = D().treasury.find(x => x.r === row), isIn = rIn(r);
   modal(mh('Edit ' + esc(r.no)) + `<div class="where"><span>${TN[S.t]}</span><small>${esc(r.type)}</small></div>
   <div class="two"><div><label>Date</label><input type="date" id="ed-date" value="${r.date}"></div><div><label>${isIn ? 'Amount in' : 'Amount out'}</label><input type="number" inputmode="decimal" step="0.01" min="0" id="ed-amount" value="${isIn ? r.inA : r.outA}"></div></div>
   <label>Description</label><input id="ed-desc" dir="auto" value="${esc(r.desc)}">
@@ -1869,7 +1871,7 @@ function vNew(el, d) {
   if (S.newKind === 'transfer') return vTransfer(el);
   if (S.newKind === 'settle') return vSettle(el, d);
   const K = kindOf(S.newKind), p = S.prefill || {};
-  const openC = d.custody.filter(c => c.no && c.status !== 'Settled').sort((a, b) => b.no.localeCompare(a.no));
+  const openC = d.custody.filter(c => c.no && isOpen(c)).sort((a, b) => b.no.localeCompare(a.no));
   const allC = d.custody.filter(c => c.no).slice().sort((a, b) => b.no.localeCompare(a.no));
   const cList = (list, sel) => list.map(c => `<option value="${esc(c.no)}" ${c.no === sel ? 'selected' : ''}>${esc(c.no)} · ${esc(c.emp)} · remaining ${fmt(c.rem)}</option>`).join('');
   let f = `<div class="two"><div><label>Date</label><input type="date" id="f-date" value="${p.date || today()}"></div>
@@ -2025,6 +2027,7 @@ function reviewNew() {
       warn = `The invoice is ${fmt(topUp)} more than what is left on the custody. The invoice is saved as one line of ${fmt(amount)}, and the extra ${fmt(topUp)} is paid from the treasury as a custody top-up on ${esc(c.no)}.`;
     } else effect += `<br>Custody ${esc(c.no)} remaining: ${fmt(c.rem)} → <b>${fmt(c.rem - amount)}</b>`;
   }
+  if (c && kind === 'custodyReturn' && amount - c.rem > 0.004) warn = 'The returned cash is ' + fmt(amount - Math.max(c.rem, 0)) + ' more than what is left on the custody (' + fmt(c.rem) + '). Check the amount.';
   if (c && kind === 'custodyTopup') effect += `<br>Custody ${esc(c.no)} total: ${fmt(c.amt)} → <b>${fmt(c.amt + amount)}</b><br>With the employee: ${fmt(c.rem)} → <b>${fmt(c.rem + amount)}</b>`;
   if ((dir === 'out' && T.bal - amount < 0) || (topUp > 0.004 && T.bal - topUp < 0)) warn += (warn ? '<br>' : '') + 'The treasury balance will be negative after this.';
   const dup = d.treasury.concat(d.expenses).find(r => r.date === p.date && Math.abs((r.outA || r.inA || r.amt) - amount) < 0.005 && (r.desc || '') === (p.desc || '') && p.desc);
@@ -2090,11 +2093,11 @@ function vCustody(el, d) {
   let body = '';
   if (S.custTab === 'emp') {
     const m = {};
-    d.custody.filter(c => c.no).forEach(c => { const e = m[c.emp] || (m[c.emp] = { n: 0, amt: 0, inv: 0, ret: 0, rem: 0, open: 0 }); e.n++; e.amt += c.amt; e.inv += c.inv; e.ret += c.ret; e.rem += c.rem; if (c.status !== 'Settled') e.open++; });
+    d.custody.filter(c => c.no).forEach(c => { const e = m[c.emp] || (m[c.emp] = { n: 0, amt: 0, inv: 0, ret: 0, rem: 0, open: 0 }); e.n++; e.amt += c.amt; e.inv += c.inv; e.ret += c.ret; e.rem += c.rem; if (isOpen(c)) e.open++; });
     const rows = Object.entries(m).filter(([k]) => !q || k.toLowerCase().includes(q)).sort((a, b) => b[1].rem - a[1].rem);
     body = rows.map(([k, e]) => `<div class="row" onclick="S.rep.emp='${esc(k).replace(/'/g, '&#39;')}';S.repTab='cust';go('reports')"><div class="rl"><div class="rt" dir="auto">${esc(k)}</div><div class="rs">${e.n} custodies · ${e.open} open · issued ${fmt(e.amt)} · invoices ${fmt(e.inv)}</div></div><div class="amt">${fmt(e.rem)}</div></div>`).join('');
   } else {
-    let list = d.custody.filter(c => c.no && (S.custTab === 'all' || c.status !== 'Settled'));
+    let list = d.custody.filter(c => c.no && (S.custTab === 'all' || isOpen(c)));
     if (q) list = list.filter(c => (c.no + ' ' + c.emp + ' ' + c.notes).toLowerCase().includes(q));
     list.sort((a, b) => b.no.localeCompare(a.no));
     body = list.map(cRow).join('');
@@ -2114,7 +2117,7 @@ function openC(no) {
   modal(mh(esc(no) + ' · <span dir="auto">' + esc(c.emp) + '</span>') + `<div class="where"><span>${TN[S.t]} · Custody</span><small>${esc(c.status)}</small></div>` + kv([
     ['Issue date', dd(c.date)], ['Issued', fmt(c.amt)], ['Opening (before start)', c.opening ? fmt(c.opening) : ''], ['Invoices', fmt(c.inv)], ['Returned', fmt(c.ret)], ['Remaining', `<b>${money(c.rem)}</b>`], ['Notes', esc(c.notes)]
   ]) + `<h3>Movements</h3><div class="card" style="padding:0 14px;margin:0"><div class="list" style="margin:0 -14px">${items.map(x => x.k === 'T' ? tRow(x.r) : eRow(x.r)).join('') || '<div class="empty">No movements</div>'}</div></div>`
-    + (owner() ? `${c.status !== 'Settled' ? `<button class="btn" onclick="startSettle('${esc(no)}')">Settle this custody</button><button class="btn sec" onclick="startTopup('${esc(no)}')">+ Add money to it</button>` : ''}<div class="btns"><button class="btn sec" onclick="closeModal();startNew('custodyInvoice',{cno:'${esc(no)}'})">+ Invoice</button><button class="btn" onclick="closeModal();startNew('custodyReturn',{cno:'${esc(no)}'})">Cash return</button></div><button class="btn sec" onclick="editC('${esc(no)}')">Edit custody details</button>` : '') + `<button class="btn wa" onclick="shareCust('${esc(no)}')">Share on WhatsApp</button>`);
+    + (owner() ? `${isOpen(c) ? `<button class="btn" onclick="startSettle('${esc(no)}')">Settle this custody</button><button class="btn sec" onclick="startTopup('${esc(no)}')">+ Add money to it</button>` : ''}<div class="btns"><button class="btn sec" onclick="closeModal();startNew('custodyInvoice',{cno:'${esc(no)}'})">+ Invoice</button><button class="btn" onclick="closeModal();startNew('custodyReturn',{cno:'${esc(no)}'})">Cash return</button></div><button class="btn sec" onclick="editC('${esc(no)}')">Edit custody details</button>` : '') + `<button class="btn wa" onclick="shareCust('${esc(no)}')">Share on WhatsApp</button>`);
 }
 
 /* ============ CARS / EXPORT ============ */
@@ -2291,7 +2294,7 @@ async function demoApi(q) {
   }
   if (q.action === 'edit') {
     const c = q.changes, i = q.row - 2;
-    if (q.sheet === 'T') { const r = b.T[i]; if (c.date) r.date = c.date; if (c.desc !== undefined) r.desc = c.desc; if (c.who !== undefined) r.who = c.who; if (c.notes !== undefined) r.notes = c.notes; if (c.so !== undefined) r.so = c.so; if (c.amount !== undefined) { if (r.inA) r.inA = c.amount; else r.outA = c.amount; } }
+    if (q.sheet === 'T') { const r = b.T[i]; if (c.date) r.date = c.date; if (c.desc !== undefined) r.desc = c.desc; if (c.who !== undefined) r.who = c.who; if (c.notes !== undefined) r.notes = c.notes; if (c.so !== undefined) r.so = c.so; if (c.amount !== undefined) { if (rIn(r)) r.inA = c.amount; else r.outA = c.amount; } }
     if (q.sheet === 'E') { const r = b.E[i]; ['date', 'cat', 'desc', 'who', 'inv', 'notes', 'po'].forEach(k => { if (c[k] !== undefined) r[k] = c[k]; }); if (c.amount !== undefined) r.amt = c.amount; if (c.photo) r.img = 'https://drive.google.com/file/d/demo' + Date.now() + 'xxxxxxxxxxxxxxxxxx/view'; }
     if (q.sheet === 'C') { const r = b.C[i]; if (c.emp) r.emp = c.emp; if (c.date) r.date = c.date; if (c.notes !== undefined) r.notes = c.notes; }
     return { done: true };
